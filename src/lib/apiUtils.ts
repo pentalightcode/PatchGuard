@@ -69,7 +69,14 @@ export async function handleValidatedPost<TInput, TOutput>(
 
   let rawBody: unknown;
   try {
-    rawBody = await request.json();
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, "utf8") > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { error: "Request payload exceeds 1.5 MB limit." },
+        { status: 413 }
+      );
+    }
+    rawBody = JSON.parse(rawText);
   } catch {
     return NextResponse.json(
       { error: "Malformed JSON request body." },

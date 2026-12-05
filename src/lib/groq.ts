@@ -82,6 +82,13 @@ async function requestGroqCompletion(
     max_tokens: maxTokens,
   };
 
+  // Cap reasoning overhead so Groq models respond fast and stay well under 8k TPM
+  if (model.startsWith("openai/gpt-oss")) {
+    body.reasoning_effort = "low";
+  } else if (model.startsWith("qwen/qwen3")) {
+    body.reasoning_effort = "none";
+  }
+
   if (useJsonFormat) {
     body.response_format = { type: "json_object" };
   }
@@ -93,7 +100,7 @@ async function requestGroqCompletion(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(22_000),
+    signal: AbortSignal.timeout(12_000),
   });
 }
 
@@ -138,21 +145,44 @@ export async function callGroqStructured<T>(options: {
 
         // If a model rejects response_format json_object with 400, retry once without it
         if (res.status === 400) {
-          res = await requestGroqCompletion(
-            apiKey,
-            model,
-            options.systemPrompt,
-            options.userPrompt,
-            temperature,
-            maxTokens,
-            false
-          );
+          const errPreview = await res.text().catch(() => "");
+          if (/json_validate_failed|response_format/i.test(errPreview)) {
+            res = await requestGroqCompletion(
+              apiKey,
+              model,
+              options.systemPrompt,
+              options.userPrompt,
+              temperature,
+              maxTokens,
+              false
+            );
+          } else {
+            lastError = new Error(
+              `Groq ${model} failed with HTTP 400: ${errPreview.slice(0, 160)}`
+            );
+            break;
+          }
         }
 
         if (isRetryableStatus(res.status)) {
           lastError = new Error(`Groq ${model} returned HTTP ${res.status}`);
+          // On 429 (per-model TPM/RPM bucket), failover immediately to next model in cascade
+          // unless Retry-After is tiny (<= 1s).
+          if (res.status === 429) {
+            const retryAfterSec = Number(res.headers.get("retry-after") ?? "");
+            if (
+              attempt < maxAttempts &&
+              !Number.isNaN(retryAfterSec) &&
+              retryAfterSec > 0 &&
+              retryAfterSec <= 1
+            ) {
+              await sleep(retryAfterSec * 1000 + 100);
+              continue;
+            }
+            break;
+          }
           if (attempt < maxAttempts) {
-            const backoffMs = 450 * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 200);
+            const backoffMs = 350 * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 150);
             await sleep(backoffMs);
             continue;
           }

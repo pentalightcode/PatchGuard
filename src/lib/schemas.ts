@@ -140,6 +140,19 @@ export const RejectedFindingSchema = z.object({
   reasonRejected: z.string().min(1).max(800),
 });
 
+export const VerifyVerdictItemSchema = z.object({
+  id: z.string().min(1).max(100),
+  severity: SeveritySchema.optional(),
+  confidence: z.number().min(0).max(100),
+  verificationNote: z.string().min(1).max(1000),
+  exploitability: z.enum(["high", "medium", "low"]),
+});
+
+export const VerifyRejectItemSchema = z.object({
+  id: z.string().min(1).max(100),
+  reasonRejected: z.string().min(1).max(800),
+});
+
 export const VerifyRequestSchema = z.object({
   repoName: z.string().min(1).max(200),
   files: z.array(CollectedFileSchema).min(1).max(30),
@@ -147,15 +160,15 @@ export const VerifyRequestSchema = z.object({
 });
 
 export const VerifyModelOutputSchema = z.object({
-  verifiedFindings: z.array(VerifiedFindingSchema).max(25),
-  rejectedFindings: z.array(RejectedFindingSchema).max(25),
+  verifiedFindings: z.array(VerifyVerdictItemSchema).max(25).default([]),
+  rejectedFindings: z.array(VerifyRejectItemSchema).max(25).default([]),
 });
 
 export const PatchSnippetSchema = z.object({
   file: z.string().min(1).max(260),
   before: z.string().max(4000),
   after: z.string().max(4000),
-  unifiedDiff: z.string().max(6000),
+  unifiedDiff: z.string().max(6000).optional(),
   explanation: z.string().min(1).max(1000),
 });
 
@@ -169,7 +182,7 @@ export const RemediateRequestSchema = z.object({
 
 export const RemediateModelOutputSchema = z.object({
   summary: z.string().min(1).max(1200),
-  topPriorities: z.array(z.string().min(1).max(280)).max(8),
+  topPriorities: z.array(z.string().min(1).max(280)).max(8).default([]),
   remediations: z
     .array(
       z.object({
@@ -178,5 +191,6 @@ export const RemediateModelOutputSchema = z.object({
         patch: PatchSnippetSchema.optional(),
       })
     )
-    .max(25),
+    .max(25)
+    .default([]),
 });

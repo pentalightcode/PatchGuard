@@ -125,7 +125,7 @@ async function fetchVulnDetail(vulnId: string): Promise<OsvVulnDetail | null> {
       `${OSV_API_BASE}/vulns/${encodeURIComponent(vulnId)}`,
       {
         headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(6500),
+        signal: AbortSignal.timeout(3500),
       }
     );
     if (!res.ok) return null;
@@ -190,7 +190,7 @@ export async function queryOsvVulnerabilities(
         Accept: "application/json",
       },
       body: JSON.stringify(batchPayload),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(7000),
     });
 
     if (!batchRes.ok) {
@@ -201,26 +201,46 @@ export async function queryOsvVulnerabilities(
     const results = batchData.results ?? [];
 
     const matches: Array<{ dep: ParsedDependency; vulnId: string }> = [];
-    const uniqueVulnIds = new Set<string>();
+    const perPackageIds: Array<{ dep: ParsedDependency; ids: string[] }> = [];
 
     results.forEach((entry, idx) => {
       const dep = uniqueDeps[idx];
-      if (!dep || !entry.vulns) return;
+      if (!dep || !entry.vulns?.length) return;
+      const ids: string[] = [];
       for (const v of entry.vulns) {
         if (!v.id) continue;
         matches.push({ dep, vulnId: v.id });
-        if (uniqueVulnIds.size < 24) {
-          uniqueVulnIds.add(v.id);
-        }
+        ids.push(v.id);
+      }
+      if (ids.length > 0) {
+        perPackageIds.push({ dep, ids });
       }
     });
+
+    // Round-robin selection across affected packages so one noisy package
+    // does not starve detail enrichment for other dependencies.
+    const uniqueVulnIds = new Set<string>();
+    const maxDetailIds = 16;
+    let round = 0;
+    while (uniqueVulnIds.size < maxDetailIds) {
+      let addedInRound = false;
+      for (const bucket of perPackageIds) {
+        if (round < bucket.ids.length) {
+          uniqueVulnIds.add(bucket.ids[round]);
+          addedInRound = true;
+          if (uniqueVulnIds.size >= maxDetailIds) break;
+        }
+      }
+      if (!addedInRound) break;
+      round += 1;
+    }
 
     const detailMap = new Map<string, OsvVulnDetail>();
     const idsToFetch = Array.from(uniqueVulnIds);
 
-    // Fetch advisory details in parallel batches of 6
-    for (let i = 0; i < idsToFetch.length; i += 6) {
-      const slice = idsToFetch.slice(i, i + 6);
+    // Fetch advisory details in parallel batches of 12 to keep OSV stage under ~4s
+    for (let i = 0; i < idsToFetch.length; i += 12) {
+      const slice = idsToFetch.slice(i, i + 12);
       const details = await Promise.all(slice.map((id) => fetchVulnDetail(id)));
       details.forEach((detail, offset) => {
         if (detail) {
