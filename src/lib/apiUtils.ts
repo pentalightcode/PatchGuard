@@ -8,7 +8,7 @@ import {
 
 const MAX_BODY_BYTES = 1_500_000;
 
-function enforceApiRateLimit(
+export function enforceApiRateLimit(
   request: Request,
   routeTag: string,
   maxRequests = 30,

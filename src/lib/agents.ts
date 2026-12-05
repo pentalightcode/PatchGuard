@@ -890,7 +890,7 @@ For each verified finding, generate 2-3 concise remediation steps and a MINIMAL,
 Respond strictly as JSON:
 {
   "summary": "2-sentence executive posture summary",
-  "topPriorities": ["priority 1", "priority 2", "priority 3"],
+  "topPriorities": ["human-readable remediation action 1", "action 2", "action 3"],
   "remediations": [
     {
       "findingId": "exact id from verifiedFindings",
@@ -980,10 +980,20 @@ ${formatFilesContext(
       }
     );
 
+    const findingById = new Map(
+      req.verifiedFindings.map((vf) => [vf.id, vf])
+    );
+    const normalizedPriorities = res.data.topPriorities.map((item) => {
+      const matched = findingById.get(item.trim());
+      return matched
+        ? `[${matched.severity.toUpperCase()}] ${matched.title} (${matched.file})`
+        : item;
+    });
+
     const posture = computeSecurityPosture(
       req.verifiedFindings,
       res.data.summary,
-      res.data.topPriorities
+      normalizedPriorities
     );
 
     return {
