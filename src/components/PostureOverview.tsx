@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  AlertTriangle,
   Check,
   Download,
   FileJson,
@@ -12,12 +13,15 @@ import {
   Target,
 } from "lucide-react";
 import type { FullAuditSnapshot, Severity } from "@/types/audit";
+import type { FallbackReason } from "@/components/lib/auditOrchestrator";
 import { GradeBadge } from "@/components/SeverityBadge";
 
 interface PostureOverviewProps {
   snapshot: FullAuditSnapshot;
   activeSeverityFilter: Severity | "all";
   onSelectSeverityFilter: (severity: Severity | "all") => void;
+  fallbackReason?: FallbackReason;
+  fallbackDetail?: string | null;
 }
 
 function downloadFile(filename: string, content: string, mimeType: string) {
@@ -43,6 +47,8 @@ export function PostureOverview({
   snapshot,
   activeSeverityFilter,
   onSelectSeverityFilter,
+  fallbackReason = null,
+  fallbackDetail = null,
 }: PostureOverviewProps) {
   const [copiedMd, setCopiedMd] = useState(false);
   const { posture } = snapshot;
@@ -117,6 +123,22 @@ export function PostureOverview({
 
   return (
     <section className="rounded-xl border border-slate-800/90 bg-[#0b1018]/95 p-5 shadow-xl shadow-black/40">
+      {fallbackReason === "unavailable" && (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-2.5 rounded-lg border border-amber-500/50 bg-amber-950/35 px-3.5 py-2.5 text-xs text-amber-100"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          <div>
+            <span className="font-semibold text-amber-200">
+              Simulated Fallback Output:
+            </span>{" "}
+            {fallbackDetail ??
+              "Backend API was unreachable during this run, so results below are simulated locally."}
+          </div>
+        </div>
+      )}
+
       {/* Header + Export Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
         <div>

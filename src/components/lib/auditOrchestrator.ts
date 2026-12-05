@@ -71,16 +71,46 @@ export const PIPELINE_STAGES: PipelineStageMeta[] = [
 ];
 
 export type ExecutionMode = "live" | "fallback";
+export type FallbackReason = "manual" | "unavailable" | null;
+export type ApiErrorKind = "validation" | "payload-too-large" | "rate-limit" | "server";
+
+export class PipelineApiError extends Error {
+  status: number;
+  kind: ApiErrorKind;
+  stage: AgentId;
+  endpoint: string;
+  retryAfterSeconds?: number;
+
+  constructor(params: {
+    message: string;
+    status: number;
+    kind: ApiErrorKind;
+    stage: AgentId;
+    endpoint: string;
+    retryAfterSeconds?: number;
+  }) {
+    super(params.message);
+    this.name = "PipelineApiError";
+    this.status = params.status;
+    this.kind = params.kind;
+    this.stage = params.stage;
+    this.endpoint = params.endpoint;
+    this.retryAfterSeconds = params.retryAfterSeconds;
+  }
+}
 
 export interface OrchestratorCallbacks {
   onStageStart: (stage: AgentId) => void;
   onTrace: (trace: AgentTraceStep, mode: ExecutionMode) => void;
+  onFallbackTriggered?: (reason: Exclude<FallbackReason, null>, detail: string) => void;
   onPartialTriage?: (triage: Omit<TriageResult, "trace">) => void;
 }
 
 export interface OrchestrationOutcome {
   snapshot: FullAuditSnapshot;
   mode: ExecutionMode;
+  fallbackReason: FallbackReason;
+  fallbackDetail?: string;
 }
 
 class RouteUnavailableError extends Error {
@@ -108,8 +138,29 @@ function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function parseRetryAfter(headerValue: string | null, bodyValue?: unknown): number | undefined {
+  if (typeof bodyValue === "number" && Number.isFinite(bodyValue) && bodyValue > 0) {
+    return Math.ceil(bodyValue);
+  }
+  if (headerValue) {
+    const parsed = Number(headerValue.trim());
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.ceil(parsed);
+    }
+  }
+  return undefined;
+}
+
+function classifyHttpError(status: number): ApiErrorKind {
+  if (status === 400 || status === 422) return "validation";
+  if (status === 413) return "payload-too-large";
+  if (status === 429) return "rate-limit";
+  return "server";
+}
+
 async function postJson<TReq, TRes>(
   url: string,
+  stage: AgentId,
   payload: TReq,
   signal?: AbortSignal
 ): Promise<TRes> {
@@ -129,20 +180,37 @@ async function postJson<TReq, TRes>(
   }
 
   if (response.status === 404 || response.status === 405 || response.status === 501) {
-    throw new RouteUnavailableError(`Endpoint ${url} not available (${response.status})`);
+    throw new RouteUnavailableError(`Endpoint ${url} unavailable (HTTP ${response.status})`);
   }
 
   if (!response.ok) {
     let errorMessage = `Request to ${url} failed with HTTP ${response.status}`;
+    let retryAfterSeconds = parseRetryAfter(response.headers.get("Retry-After"));
     try {
-      const body = (await response.json()) as { error?: string; message?: string };
+      const body = (await response.json()) as {
+        error?: string;
+        message?: string;
+        retryAfterSeconds?: number;
+      };
       if (body.error || body.message) {
         errorMessage = body.error ?? body.message ?? errorMessage;
       }
+      retryAfterSeconds = parseRetryAfter(
+        response.headers.get("Retry-After"),
+        body.retryAfterSeconds
+      );
     } catch {
       // Keep default HTTP message
     }
-    throw new Error(errorMessage);
+
+    throw new PipelineApiError({
+      message: errorMessage,
+      status: response.status,
+      kind: classifyHttpError(response.status),
+      stage,
+      endpoint: url,
+      retryAfterSeconds,
+    });
   }
 
   return (await response.json()) as TRes;
@@ -157,6 +225,14 @@ export async function runAuditPipeline(
   const fallbackBundle = buildFallbackStepResponses(request);
   const traces: AgentTraceStep[] = [];
   let usedFallback = Boolean(options?.forceFallback);
+  let fallbackReason: FallbackReason = options?.forceFallback ? "manual" : null;
+  let fallbackDetail: string | undefined = options?.forceFallback
+    ? "Local Mock mode was selected manually by the operator."
+    : undefined;
+
+  if (options?.forceFallback && fallbackDetail) {
+    callbacks.onFallbackTriggered?.("manual", fallbackDetail);
+  }
 
   async function runStep<T>(
     stage: AgentId,
@@ -176,11 +252,15 @@ export async function runAuditPipeline(
     try {
       const res = await liveCall();
       traces.push(res.trace);
-      callbacks.onTrace(res.trace, res.trace.status === "fallback" ? "fallback" : "live");
+      const stepMode: ExecutionMode = res.trace.status === "fallback" ? "fallback" : "live";
+      callbacks.onTrace(res.trace, stepMode);
       return res;
     } catch (err) {
       if (err instanceof RouteUnavailableError) {
         usedFallback = true;
+        fallbackReason = "unavailable";
+        fallbackDetail = `${err.message} — switched to local fallback simulation.`;
+        callbacks.onFallbackTriggered?.("unavailable", fallbackDetail);
         await sleepAbortable(simDelayMs, signal);
         const trace = { ...fallbackResult.trace, timestamp: new Date().toISOString() };
         traces.push(trace);
@@ -194,7 +274,7 @@ export async function runAuditPipeline(
   // 1. Collect + Static Scan
   const collectRes = await runStep<CollectResponse>(
     "collector",
-    () => postJson<CollectRequest, CollectResponse>("/api/collect", request, signal),
+    () => postJson<CollectRequest, CollectResponse>("/api/collect", "collector", request, signal),
     fallbackBundle.collect,
     320
   );
@@ -202,7 +282,13 @@ export async function runAuditPipeline(
   // 2. OSV.dev CVE Lookup
   const osvRes = await runStep<OsvResponse>(
     "osv",
-    () => postJson<OsvRequest, OsvResponse>("/api/osv", { dependencies: collectRes.dependencies }, signal),
+    () =>
+      postJson<OsvRequest, OsvResponse>(
+        "/api/osv",
+        "osv",
+        { dependencies: collectRes.dependencies },
+        signal
+      ),
     fallbackBundle.osv,
     340
   );
@@ -213,6 +299,7 @@ export async function runAuditPipeline(
     () =>
       postJson<TriageRequest, TriageResult>(
         "/api/agents/triage",
+        "triage",
         {
           repoName: collectRes.repoName,
           files: collectRes.files,
@@ -239,6 +326,7 @@ export async function runAuditPipeline(
     () =>
       postJson<AuditRequest, AuditResponse>(
         "/api/agents/audit",
+        "audit",
         {
           repoName: collectRes.repoName,
           files: collectRes.files,
@@ -258,6 +346,7 @@ export async function runAuditPipeline(
     () =>
       postJson<VerifyRequest, VerifyResponse>(
         "/api/agents/verify",
+        "verify",
         {
           repoName: collectRes.repoName,
           files: collectRes.files,
@@ -275,6 +364,7 @@ export async function runAuditPipeline(
     () =>
       postJson<RemediateRequest, RemediateResponse>(
         "/api/agents/remediate",
+        "remediate",
         {
           repoName: collectRes.repoName,
           files: collectRes.files,
@@ -306,5 +396,7 @@ export async function runAuditPipeline(
   return {
     snapshot,
     mode: usedFallback ? "fallback" : "live",
+    fallbackReason,
+    fallbackDetail,
   };
 }
