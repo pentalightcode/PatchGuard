@@ -8,22 +8,26 @@ import {
   FileWarning,
   Filter,
   Package,
+  Radar,
   Search,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
 } from "lucide-react";
-import type { FullAuditSnapshot, Severity } from "@/types/audit";
+import type { FullAuditSnapshot, Severity, StaticFinding } from "@/types/audit";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { PatchDiffViewer } from "@/components/PatchDiffViewer";
 
+export type ResultTab = "verified" | "rejected" | "surface";
+
 interface ResultsDashboardProps {
   snapshot: FullAuditSnapshot;
+  staticFindings: StaticFinding[];
+  activeTab: ResultTab;
+  onChangeTab: (tab: ResultTab) => void;
   severityFilter: Severity | "all";
   onChangeSeverityFilter: (severity: Severity | "all") => void;
 }
-
-type ResultTab = "verified" | "rejected" | "surface";
 
 const SEVERITY_ORDER: Record<Severity, number> = {
   critical: 0,
@@ -34,10 +38,12 @@ const SEVERITY_ORDER: Record<Severity, number> = {
 
 export function ResultsDashboard({
   snapshot,
+  staticFindings,
+  activeTab,
+  onChangeTab,
   severityFilter,
   onChangeSeverityFilter,
 }: ResultsDashboardProps) {
-  const [activeTab, setActiveTab] = useState<ResultTab>("verified");
   const [searchQuery, setSearchQuery] = useState("");
 
   const filteredFindings = useMemo(() => {
@@ -57,14 +63,17 @@ export function ResultsDashboard({
   }, [snapshot.findings, severityFilter, searchQuery]);
 
   return (
-    <section className="rounded-xl border border-slate-800/90 bg-[#0b1018]/95 shadow-xl shadow-black/40">
+    <section
+      id="results-dashboard"
+      className="scroll-mt-20 rounded-xl border border-slate-800/90 bg-[#0b1018]/95 shadow-xl shadow-black/40"
+    >
       {/* Tab Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 px-5 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 px-4 pt-4 sm:px-5">
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
-            onClick={() => setActiveTab("verified")}
-            className={`inline-flex items-center gap-2 border-b-2 px-3.5 pb-3 text-xs font-semibold transition ${
+            onClick={() => onChangeTab("verified")}
+            className={`inline-flex items-center gap-2 border-b-2 px-3 pb-3 text-xs font-semibold transition sm:px-3.5 ${
               activeTab === "verified"
                 ? "border-cyan-400 text-cyan-300"
                 : "border-transparent text-slate-400 hover:text-slate-200"
@@ -79,8 +88,8 @@ export function ResultsDashboard({
 
           <button
             type="button"
-            onClick={() => setActiveTab("rejected")}
-            className={`inline-flex items-center gap-2 border-b-2 px-3.5 pb-3 text-xs font-semibold transition ${
+            onClick={() => onChangeTab("rejected")}
+            className={`inline-flex items-center gap-2 border-b-2 px-3 pb-3 text-xs font-semibold transition sm:px-3.5 ${
               activeTab === "rejected"
                 ? "border-emerald-400 text-emerald-300"
                 : "border-transparent text-slate-400 hover:text-slate-200"
@@ -95,36 +104,39 @@ export function ResultsDashboard({
 
           <button
             type="button"
-            onClick={() => setActiveTab("surface")}
-            className={`inline-flex items-center gap-2 border-b-2 px-3.5 pb-3 text-xs font-semibold transition ${
+            onClick={() => onChangeTab("surface")}
+            className={`inline-flex items-center gap-2 border-b-2 px-3 pb-3 text-xs font-semibold transition sm:px-3.5 ${
               activeTab === "surface"
                 ? "border-cyan-400 text-cyan-300"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
             <Package className="h-3.5 w-3.5" />
-            Attack Surface &amp; OSV CVEs
+            Surface, Static &amp; OSV
             <span className="rounded-full bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
-              {snapshot.osvVulnerabilities.length}
+              {staticFindings.length + snapshot.osvVulnerabilities.length}
             </span>
           </button>
         </div>
 
         {/* Filter Controls for Verified Tab */}
         {activeTab === "verified" && (
-          <div className="flex flex-wrap items-center gap-2 pb-3">
-            <div className="relative">
+          <div className="flex w-full flex-wrap items-center gap-2 pb-3 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-initial">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <input
+                id="findings-search-input"
+                name="findingsSearch"
+                aria-label="Search verified findings"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search file, CVE, title..."
-                className="w-48 rounded-lg border border-slate-800 bg-[#070a0f] py-1.5 pl-8 pr-3 text-xs text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/50 focus:outline-none"
+                className="w-full rounded-lg border border-slate-800 bg-[#070a0f] py-1.5 pl-8 pr-3 text-xs text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/50 focus:outline-none sm:w-48"
               />
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#070a0f] p-1 text-[11px]">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#070a0f] p-1 text-[11px]">
               <Filter className="mx-1 h-3 w-3 text-slate-500" />
               {(["all", "critical", "high", "medium", "low"] as const).map((sev) => (
                 <button
@@ -354,6 +366,49 @@ export function ResultsDashboard({
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+
+            {/* Deterministic Static Signals */}
+            <div className="rounded-xl border border-slate-800 bg-[#080c12] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
+                  <Radar className="h-3.5 w-3.5" />
+                  Deterministic Static Signals ({staticFindings.length})
+                </h3>
+                <span className="font-mono text-[11px] text-slate-500">
+                  Step 1 Pre-LLM Regex &amp; IaC Rules
+                </span>
+              </div>
+              {staticFindings.length === 0 ? (
+                <p className="mt-2 text-xs text-slate-400">
+                  No deterministic static rules triggered during collection.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  {staticFindings.map((sf) => (
+                    <div
+                      key={sf.id}
+                      className="rounded-lg border border-slate-800 bg-slate-900/50 p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <SeverityBadge severity={sf.severity} />
+                          <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                            {sf.ruleId}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-100">{sf.title}</span>
+                        </div>
+                        <span className="font-mono text-[11px] text-cyan-300">
+                          {sf.file}:L{sf.line}
+                        </span>
+                      </div>
+                      <pre className="mt-2 overflow-x-auto rounded border border-slate-800/80 bg-[#05080d] px-2.5 py-1.5 font-mono text-[11px] text-slate-300">
+                        {sf.evidence}
+                      </pre>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

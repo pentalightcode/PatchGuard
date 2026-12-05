@@ -3,11 +3,13 @@
 import { useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
   Download,
   FileJson,
   FileText,
   Layers,
+  Radar,
   ShieldAlert,
   ShieldCheck,
   Target,
@@ -18,8 +20,12 @@ import { GradeBadge } from "@/components/SeverityBadge";
 
 interface PostureOverviewProps {
   snapshot: FullAuditSnapshot;
+  staticSignalsCount: number;
   activeSeverityFilter: Severity | "all";
   onSelectSeverityFilter: (severity: Severity | "all") => void;
+  onOpenVerifiedTab: () => void;
+  onOpenRejectedTab: () => void;
+  onOpenSurfaceTab: () => void;
   fallbackReason?: FallbackReason;
   fallbackDetail?: string | null;
 }
@@ -45,8 +51,12 @@ function getScoreStroke(score: number): string {
 
 export function PostureOverview({
   snapshot,
+  staticSignalsCount,
   activeSeverityFilter,
   onSelectSeverityFilter,
+  onOpenVerifiedTab,
+  onOpenRejectedTab,
+  onOpenSurfaceTab,
   fallbackReason = null,
   fallbackDetail = null,
 }: PostureOverviewProps) {
@@ -147,8 +157,8 @@ export function PostureOverview({
               {snapshot.repoName}
             </h2>
             <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-400">
-              {snapshot.stats.keptFiles} files audited · {snapshot.dependencies.length} deps ·{" "}
-              {snapshot.osvVulnerabilities.length} OSV CVEs
+              {snapshot.stats.keptFiles} files · {staticSignalsCount} static signals ·{" "}
+              {snapshot.dependencies.length} deps · {snapshot.osvVulnerabilities.length} OSV CVEs
             </span>
           </div>
           {snapshot.sourceUrl && (
@@ -198,7 +208,7 @@ export function PostureOverview({
       {/* Main Grid: Posture Gauge + Severity Counters + Top Priorities */}
       <div className="mt-4 grid gap-4 lg:grid-cols-12">
         {/* Posture Score Gauge */}
-        <div className="flex items-center gap-4 rounded-xl border border-slate-800 bg-[#080c12] p-4 lg:col-span-4">
+        <div className="flex flex-col items-start gap-4 rounded-xl border border-slate-800 bg-[#080c12] p-4 sm:flex-row sm:items-center lg:col-span-4">
           <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
             <svg className="h-24 w-24 -rotate-90" viewBox="0 0 96 96">
               <circle
@@ -279,15 +289,54 @@ export function PostureOverview({
           })}
 
           {/* Bottom summary strip inside counters column */}
-          <div className="col-span-2 flex items-center justify-between rounded-lg border border-slate-800 bg-[#080c12] px-3 py-2 text-xs sm:col-span-4">
-            <span className="inline-flex items-center gap-1.5 text-slate-300">
-              <ShieldAlert className="h-3.5 w-3.5 text-cyan-400" />
-              <strong>{snapshot.findings.length}</strong> Verified
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-300">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <strong>{snapshot.rejectedFindings.length}</strong> False Positives Filtered
-            </span>
+          <div className="col-span-2 grid gap-2 sm:col-span-4 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={onOpenVerifiedTab}
+              className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080c12] px-3 py-2 text-left text-xs transition hover:border-cyan-500/40"
+            >
+              <span className="inline-flex items-center gap-1.5 text-slate-300">
+                <ShieldAlert className="h-3.5 w-3.5 text-cyan-400" />
+                <span>
+                  <strong className="font-mono text-white">{snapshot.findings.length}</strong>{" "}
+                  Verified
+                </span>
+              </span>
+              <ArrowRight className="h-3 w-3 text-slate-500" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSurfaceTab}
+              className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080c12] px-3 py-2 text-left text-xs transition hover:border-amber-500/40"
+            >
+              <span className="inline-flex items-center gap-1.5 text-slate-300">
+                <Radar className="h-3.5 w-3.5 text-amber-400" />
+                <span>
+                  <strong className="font-mono text-amber-200">{staticSignalsCount}</strong>{" "}
+                  Static Signals
+                </span>
+              </span>
+              <ArrowRight className="h-3 w-3 text-slate-500" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenRejectedTab}
+              title="Inspect false positives eliminated by Agent 3 Red Team Verifier"
+              className="group flex items-center justify-between rounded-lg border border-emerald-500/35 bg-emerald-950/20 px-3 py-2 text-left text-xs transition hover:border-emerald-400/70 hover:bg-emerald-950/35"
+            >
+              <span className="inline-flex items-center gap-1.5 text-emerald-200">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <span>
+                  <strong className="font-mono text-emerald-300">
+                    {snapshot.rejectedFindings.length}
+                  </strong>{" "}
+                  Rejected FP
+                </span>
+              </span>
+              <ArrowRight className="h-3 w-3 text-emerald-400 transition group-hover:translate-x-0.5" />
+            </button>
           </div>
         </div>
 

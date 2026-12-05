@@ -10,6 +10,7 @@ import type {
   OsvResponse,
   RemediateRequest,
   RemediateResponse,
+  StaticFinding,
   TriageRequest,
   TriageResult,
   VerifyRequest,
@@ -103,11 +104,13 @@ export interface OrchestratorCallbacks {
   onStageStart: (stage: AgentId) => void;
   onTrace: (trace: AgentTraceStep, mode: ExecutionMode) => void;
   onFallbackTriggered?: (reason: Exclude<FallbackReason, null>, detail: string) => void;
+  onCollectComplete?: (collect: CollectResponse) => void;
   onPartialTriage?: (triage: Omit<TriageResult, "trace">) => void;
 }
 
 export interface OrchestrationOutcome {
   snapshot: FullAuditSnapshot;
+  staticFindings: StaticFinding[];
   mode: ExecutionMode;
   fallbackReason: FallbackReason;
   fallbackDetail?: string;
@@ -278,6 +281,7 @@ export async function runAuditPipeline(
     fallbackBundle.collect,
     320
   );
+  callbacks.onCollectComplete?.(collectRes);
 
   // 2. OSV.dev CVE Lookup
   const osvRes = await runStep<OsvResponse>(
@@ -395,6 +399,7 @@ export async function runAuditPipeline(
 
   return {
     snapshot,
+    staticFindings: collectRes.staticFindings,
     mode: usedFallback ? "fallback" : "live",
     fallbackReason,
     fallbackDetail,

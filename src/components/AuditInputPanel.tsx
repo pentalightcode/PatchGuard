@@ -218,6 +218,7 @@ export function AuditInputPanel({
                 <GitBranch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
                   id="github-url-input"
+                  name="repoUrl"
                   type="url"
                   value={repoUrl}
                   onChange={(e) => {
@@ -255,6 +256,7 @@ export function AuditInputPanel({
                 </label>
                 <input
                   id="project-name-input"
+                  name="projectName"
                   type="text"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
@@ -317,10 +319,17 @@ export function AuditInputPanel({
 
             {/* Active File Editor */}
             <div className="overflow-hidden rounded-lg border border-slate-800 bg-[#070a0f]">
-              <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/50 px-3 py-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-400">File path:</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/50 px-3 py-1.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <label
+                    htmlFor="snippet-file-path"
+                    className="shrink-0 text-[11px] font-medium text-slate-400"
+                  >
+                    File path:
+                  </label>
                   <input
+                    id="snippet-file-path"
+                    name="filePath"
                     type="text"
                     value={activeFile.path}
                     onChange={(e) => {
@@ -330,14 +339,17 @@ export function AuditInputPanel({
                       );
                     }}
                     placeholder="e.g. Dockerfile, package.json, src/app/api/auth/route.ts"
-                    className="w-64 rounded border border-slate-800 bg-[#0b1018] px-2 py-0.5 font-mono text-xs text-cyan-200 focus:border-cyan-500/50 focus:outline-none"
+                    className="min-w-0 flex-1 rounded border border-slate-800 bg-[#0b1018] px-2 py-0.5 font-mono text-xs text-cyan-200 focus:border-cyan-500/50 focus:outline-none sm:max-w-xs"
                   />
                 </div>
-                <span className="font-mono text-[10px] text-slate-500">
+                <span className="shrink-0 font-mono text-[10px] text-slate-500">
                   {activeFile.content.split("\n").length} lines
                 </span>
               </div>
               <textarea
+                id="snippet-file-content"
+                name="fileContent"
+                aria-label="Snippet file content"
                 value={activeFile.content}
                 onChange={(e) => {
                   const val = e.target.value;

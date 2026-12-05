@@ -18,6 +18,7 @@ import type {
   DemoScenario,
   FullAuditSnapshot,
   Severity,
+  StaticFinding,
   TriageResult,
 } from "@/types/audit";
 import {
@@ -29,7 +30,7 @@ import {
 import { AuditInputPanel } from "@/components/AuditInputPanel";
 import { PipelineTracePanel, type UiApiError } from "@/components/PipelineTracePanel";
 import { PostureOverview } from "@/components/PostureOverview";
-import { ResultsDashboard } from "@/components/ResultsDashboard";
+import { ResultsDashboard, type ResultTab } from "@/components/ResultsDashboard";
 
 interface HealthPayload {
   ok: boolean;
@@ -55,7 +56,9 @@ export function PatchGuardWorkbench() {
   const [fallbackReason, setFallbackReason] = useState<FallbackReason>(null);
   const [fallbackDetail, setFallbackDetail] = useState<string | null>(null);
   const [partialTriage, setPartialTriage] = useState<Omit<TriageResult, "trace"> | null>(null);
+  const [staticFindings, setStaticFindings] = useState<StaticFinding[]>([]);
   const [snapshot, setSnapshot] = useState<FullAuditSnapshot | null>(null);
+  const [activeResultTab, setActiveResultTab] = useState<ResultTab>("verified");
   const [apiError, setApiError] = useState<UiApiError | null>(null);
   const [retryCountdown, setRetryCountdown] = useState(0);
   const [severityFilter, setSeverityFilter] = useState<Severity | "all">("all");
@@ -129,7 +132,9 @@ export function PatchGuardWorkbench() {
     setFallbackReason(null);
     setFallbackDetail(null);
     setPartialTriage(null);
+    setStaticFindings([]);
     setSnapshot(null);
+    setActiveResultTab("verified");
     setApiError(null);
     setRetryCountdown(0);
     setSeverityFilter("all");
@@ -149,6 +154,9 @@ export function PatchGuardWorkbench() {
             setFallbackReason(reason);
             setFallbackDetail(detail);
           },
+          onCollectComplete: (collect) => {
+            setStaticFindings(collect.staticFindings);
+          },
           onPartialTriage: (triage) => {
             setPartialTriage(triage);
           },
@@ -160,6 +168,7 @@ export function PatchGuardWorkbench() {
       );
 
       setSnapshot(outcome.snapshot);
+      setStaticFindings(outcome.staticFindings);
       setExecutionMode(outcome.mode);
       setFallbackReason(outcome.fallbackReason);
       setFallbackDetail(outcome.fallbackDetail ?? null);
@@ -219,6 +228,19 @@ export function PatchGuardWorkbench() {
 
   const handleLaunchAudit = (request: CollectRequest) => {
     void executeAudit(request, null);
+  };
+
+  const openResultsTab = (tab: ResultTab) => {
+    setActiveResultTab(tab);
+    document.getElementById("results-dashboard")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
+  const handleSelectSeverityFilter = (sev: Severity | "all") => {
+    setSeverityFilter(sev);
+    setActiveResultTab("verified");
   };
 
   const showTracePanel = isRunning || traces.length > 0 || apiError !== null;
@@ -359,13 +381,20 @@ export function PatchGuardWorkbench() {
           <>
             <PostureOverview
               snapshot={snapshot}
+              staticSignalsCount={staticFindings.length}
               activeSeverityFilter={severityFilter}
-              onSelectSeverityFilter={setSeverityFilter}
+              onSelectSeverityFilter={handleSelectSeverityFilter}
+              onOpenVerifiedTab={() => openResultsTab("verified")}
+              onOpenRejectedTab={() => openResultsTab("rejected")}
+              onOpenSurfaceTab={() => openResultsTab("surface")}
               fallbackReason={fallbackReason}
               fallbackDetail={fallbackDetail}
             />
             <ResultsDashboard
               snapshot={snapshot}
+              staticFindings={staticFindings}
+              activeTab={activeResultTab}
+              onChangeTab={setActiveResultTab}
               severityFilter={severityFilter}
               onChangeSeverityFilter={setSeverityFilter}
             />

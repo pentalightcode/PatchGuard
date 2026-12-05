@@ -434,13 +434,15 @@ export function buildFallbackStepResponses(req: CollectRequest): {
 
   const now = () => new Date().toISOString();
 
+  const staticFindings = scanStaticPatterns(files);
+
   const collect: CollectResponse = {
     repoName: snapshot.repoName,
     sourceUrl: snapshot.sourceUrl,
     branch: "main",
     files,
     dependencies: snapshot.dependencies,
-    staticFindings: [],
+    staticFindings,
     stats: snapshot.stats,
     trace: {
       step: "collector",
@@ -448,7 +450,7 @@ export function buildFallbackStepResponses(req: CollectRequest): {
       status: "fallback",
       modelUsed: "local-fallback-scanner",
       durationMs: 280,
-      summary: `Collected ${snapshot.stats.keptFiles} file(s) and ${snapshot.dependencies.length} dependencies (local fallback).`,
+      summary: `Collected ${snapshot.stats.keptFiles} file(s), ${staticFindings.length} static signal(s), and ${snapshot.dependencies.length} dependencies (local fallback).`,
       timestamp: now(),
     },
   };
