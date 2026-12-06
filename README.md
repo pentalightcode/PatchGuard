@@ -77,7 +77,7 @@ flowchart TD
 
 ## Third-Party Libraries & External APIs (Hackathon Disclosure)
 
-All application source code was written cleanly for the Zyrelyx Global AI Hackathon (Dec 1–7, 2026). Below is the complete list of third-party packages and external services used:
+All core application code, multi-agent orchestration logic, security scanners, and prompts were written cleanly during the active Zyrelyx Global AI Hackathon build window (December 2026), starting from the standard `create-next-app` TypeScript/Tailwind scaffold. Below is the complete list of third-party packages, starter tooling, and external services used:
 
 ### NPM Dependencies & Dev Tooling (`package.json`)
 | Package | Version | Purpose |
