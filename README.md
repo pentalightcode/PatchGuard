@@ -7,6 +7,7 @@
 **PatchGuard** is a production Next.js App Router SecOps platform built for the **Zyrelyx Global AI Hackathon (Dec 2026)**. Given any public GitHub repository URL or pasted code/IaC/CI bundle, PatchGuard runs a **6-stage autonomous multi-agent audit pipeline** that grounds every vulnerability in real **OSV.dev** CVEs and deterministic static signals, challenges false positives through a **Red Team Verifier agent**, and outputs **minimal unified patch diffs** with a deterministic security posture score (`0–100`, Grade `A–F`).
 
 - **Live App (Zero-Login Instant Access):** https://patch-guard-five.vercel.app/
+- **Demo Video (YouTube):** https://youtu.be/wttUvyFyHTg
 - **Source Repository:** https://github.com/pentalightcode/PatchGuard
 
 ---
